@@ -81,36 +81,78 @@
             alert(message);
         });
     </script>
-<script>
-    let wakeLock = null;
 
-    async function KeepScreenAwake()
-    {
-        try
+    <button id="wake-status" type="button" style="position:fixed; bottom:calc(8px + env(safe-area-inset-bottom)); right:calc(8px + env(safe-area-inset-right)); z-index:20; background:#231F20; color:white; border:1px solid #aaa; border-radius:6px; padding:8px; font:12px Arial;">Wake Lock: checking...</button>
+
+    <script>
+        let wakeLock = null;
+        let requesting = false;
+        const statusButton = document.querySelector("#wake-status");
+
+        async function KeepScreenAwake()
         {
-            if ("wakeLock" in navigator)
+            if (!window.isSecureContext)
             {
-                wakeLock = await navigator.wakeLock.request("screen");
+                statusButton.textContent = "Wake Lock: HTTPS required";
+                return;
+            }
+
+            if (!("wakeLock" in navigator))
+            {
+                statusButton.textContent = "Wake Lock: not supported";
+                return;
+            }
+
+            if (document.visibilityState !== "visible" || requesting ||
+                (wakeLock && !wakeLock.released)) return;
+
+            requesting = true;
+
+            try
+            {
+                const lock = await navigator.wakeLock.request("screen");
+                wakeLock = lock;
+
+                statusButton.textContent = "Wake Lock: ACTIVE";
+
+                lock.addEventListener("release", function()
+                {
+                    if (wakeLock !== lock) return;
+
+                    wakeLock = null;
+                    statusButton.textContent = "Wake Lock: released";
+
+                    if (document.visibilityState === "visible")
+                        setTimeout(KeepScreenAwake, 2000);
+                });
+
+                if (lock.released)
+                {
+                    wakeLock = null;
+                    statusButton.textContent = "Wake Lock: released";
+                }
+            }
+
+            catch (error)
+            {
+                statusButton.textContent = "Wake Lock: " + error.name;
+                console.log(error);
+            }
+
+            finally
+            {
+                requesting = false;
             }
         }
-        catch (error)
-        {
-            console.log(error);
-        }
-    }
 
-    document.addEventListener("click", KeepScreenAwake);
+        statusButton.addEventListener("click", KeepScreenAwake);
+        document.addEventListener("pointerup", KeepScreenAwake, true);
+        document.addEventListener("touchend", KeepScreenAwake, true);
+        document.addEventListener("visibilitychange", KeepScreenAwake);
+        window.addEventListener("pageshow", KeepScreenAwake);
 
-    document.addEventListener("visibilitychange", function()
-    {
-        if (document.visibilityState === "visible")
-        {
-            KeepScreenAwake();
-        }
-    });
-
-    KeepScreenAwake();
-</script>
+        KeepScreenAwake();
+    </script>
 
 </body>
 </html>
